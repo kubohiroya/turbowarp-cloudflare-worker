@@ -8,7 +8,7 @@ English | [日本語](README.ja.md)
 <img src=".github/readme/figure.en.png" alt="turbowarp-cloudflare-worker turns HTTP handlers described in blocks or JSON into a Cloudflare Workers project in TypeScript and Hono" width="1200">
 <!-- /readme-figure -->
 
-`@kubohiroya/turbowarp-cloudflare-worker` is the Cloudflare integration package for the `turbowarp-http-server` family. It defines a shared IR, generates Cloudflare Workers TypeScript/Hono files, exposes a small CLI, and provides minimal TurboWarp blocks for IR creation.
+`@kubohiroya/turbowarp-cloudflare-worker` is the Cloudflare integration package for the `turbowarp-http-server` family. It defines a shared IR, generates Cloudflare Workers TypeScript/Hono files, exposes a small CLI, and provides minimal TurboWarp blocks for IR creation. It is an initial implementation, split out of `turbowarp-http-server`: that package keeps the block-side HTTP server model and local execution, while this one owns the IR, code generation, the CLI and, later, deployment helper blocks for taking a server to Cloudflare Workers.
 
 The MVP target is Cloudflare Workers + TypeScript + Hono. Authentication is expected to use external OAuth/OIDC providers such as Google, Microsoft, or GitHub. Apple sign-in is intentionally out of scope for the MVP. Persistent storage is represented through Cloudflare D1, KV, R2, and Durable Objects bindings.
 
@@ -17,6 +17,7 @@ The MVP target is Cloudflare Workers + TypeScript + Hono. Authentication is expe
 [**Open the demo in TurboWarp Editor**](https://turbowarp.org/editor?project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-cloudflare-worker%2Fsamples%2Fgenerate-hello-worker.sb3) · [Download the SB3](https://kubohiroya.github.io/turbowarp-cloudflare-worker/samples/generate-hello-worker.sb3)
 
 Choose **Allow** and click the green flag.
+`createHandlerIr`, `createWorkerIr` and `generateFilesJson` generate the files for GET /hello.
 Both generated-route and response checks are true. The full Worker files JSON is stored in a hidden variable.
 
 Editable sources and expected results: [`samples/README.md`](samples/README.md).
@@ -25,7 +26,7 @@ Run `pnpm run samples:build` after source/bundle changes and `pnpm run samples:c
 ## MVP Scope
 
 - Shared `CloudflareWorkerIr` types for blocks and CLI.
-- Generator returning `GeneratedFile[]` for `wrangler.jsonc`, Worker `package.json`, and `src/index.ts`.
+- Generator returning `GeneratedFile[]` for `wrangler.jsonc`, Worker `package.json`, `tsconfig.json`, and `src/index.ts`.
 - CLI that reads JSON IR and writes generated files to an output directory.
 - Minimal TurboWarp extension blocks for handler IR, Worker IR, and generated file JSON.
 - Storage binding representation for D1, KV, R2, and Durable Objects.
@@ -36,7 +37,25 @@ Run `pnpm run samples:build` after source/bundle changes and `pnpm run samples:c
 - Apple authentication.
 - Running `wrangler deploy` directly from the browser-hosted TurboWarp extension.
 - Full React island, MUI, or Jotai integration.
-- Production-grade migrations, schema validation, and middleware generation.
+- Complex routing, and production-grade migrations, schema validation, and middleware generation.
+
+## Authentication policy
+
+The MVP assumes external OAuth/OIDC providers such as Google, Microsoft, or GitHub; this package never becomes an authentication provider itself. The approach has two stages:
+
+1. The generated Worker verifies provider-issued JWTs.
+2. Where needed, authentication is completed in front of the Worker, for example by Cloudflare Access.
+
+The IR carries `auth.mode: "external-oauth-oidc"`, `providers`, and `protectedRoutes`. Blocks declare which external provider to use, which routes require sign-in, and how to respond when the user is not signed in; secrets and the OAuth/OIDC details are left to the generated code and Cloudflare Secrets.
+
+## Persistent storage policy
+
+- D1: relational data such as users, posts, settings, and history.
+- KV: feature flags, short settings, and lightweight caches.
+- R2: object data such as images, attachments, and exported artifacts.
+- Durable Objects: WebSocket/session state, collaborative editing, ordering, and state that needs strong consistency.
+
+The initial implementation reflects storage bindings in `wrangler.jsonc` and in the Worker's `Env` type. DB schemas, migrations, and an application repository layer are future work.
 
 ## CLI
 
@@ -109,10 +128,19 @@ const files = generateCloudflareWorkerFiles(irJson); // GeneratedFile[] ({path, 
 
 `/generator` provides `generateCloudflareWorkerFiles(input)`, which validates the IR and returns the files to write. `/ir` provides the IR types, `parseWorkerIr(value)` and the helpers `normalizeHttpMethod` and `normalizeRoutePath`.
 
-See [docs/architecture.ja.md](docs/architecture.ja.md) for the Japanese architecture note.
+## Development
+
+```sh
+pnpm install
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+See [docs/architecture.md](docs/architecture.md) for the architecture note.
 
 ## License
 
 [Mozilla Public License 2.0](LICENSE) (SPDX: `MPL-2.0`).
 
-固定入力の編集範囲・互換性・切戻しについては [固定入力の編集](docs/fixed-input-editors.ja.md) を参照してください。
+For the scope, compatibility, and rollback of fixed input editing, see [Fixed input editing](docs/fixed-input-editors.ja.md) (Japanese).
