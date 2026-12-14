@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-cloudflare-worker",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "Cloudflare Workers TypeScript generator and TurboWarp extension bridge for turbowarp-http-server.",
   "author": {
     "name": "Hiroya Kubo",
