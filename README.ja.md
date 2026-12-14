@@ -76,6 +76,8 @@ pnpm build
 node dist/cli.js generate --input worker-ir.json --out dist-worker
 ```
 
+`generate` は省略でき、`node dist/cli.js --input worker-ir.json --out dist-worker` でも同じです。`--input` と `--out` には短縮形 `-i` と `-o` があり、`--out` の既定は `dist-worker` です。
+
 入力例:
 
 ```json
@@ -105,6 +107,21 @@ node dist/cli.js auth issue-token \
 ```
 
 Worker側には `.tw-auth/jwks.json` の内容を `BEARER_JWKS` として設定します。必要に応じて `BEARER_JWT_ISSUER` と `BEARER_JWT_AUDIENCE` も環境変数で指定します。
+
+`auth keygen` は秘密鍵、公開 JWK、`jwks.json` を `--out`（既定 `.tw-auth`）へ書き出します。`--kid` で鍵 ID を指定できます。`auth issue-token` は `--key` と `--sub` が必須で、`--role` の既定は `user`、`--scope` は繰り返し指定でき、`--ttl` は `900s`・`15m`・`1h`・`7d` の形式で指定します。
+
+## プログラムから使う
+
+CLI を使わずに、生成器だけを import して使えます。
+
+```ts
+import {generateCloudflareWorkerFiles} from '@kubohiroya/turbowarp-cloudflare-worker/generator';
+import {parseWorkerIr, type CloudflareWorkerIr} from '@kubohiroya/turbowarp-cloudflare-worker/ir';
+
+const files = generateCloudflareWorkerFiles(irJson); // GeneratedFile[]（{path, contents}）
+```
+
+`/generator` の `generateCloudflareWorkerFiles(input)` は IR を検査し、書き出すファイルの一覧を返します。`/ir` は IR の型、`parseWorkerIr(value)`、補助関数 `normalizeHttpMethod` と `normalizeRoutePath` を提供します。
 
 ## 開発
 
