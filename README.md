@@ -137,7 +137,7 @@ pnpm test
 pnpm build
 ```
 
-See [docs/architecture.ja.md](docs/architecture.ja.md) for the Japanese architecture note.
+See [docs/architecture.md](docs/architecture.md) for the architecture note.
 
 ## License
 
