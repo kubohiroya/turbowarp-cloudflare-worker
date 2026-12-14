@@ -56,6 +56,55 @@ Example IR:
 }
 ```
 
+`generate` is the default command, so `node dist/cli.js --input worker-ir.json --out dist-worker` works the same as `node dist/cli.js generate --input worker-ir.json --out dist-worker`. `--input` and `--out` also have the short forms `-i` and `-o`; `--out` defaults to `dist-worker`.
+
+### Bearer JWT for API servers
+
+To protect API routes with a Bearer JWT, create an ES256 key and issue tokens with the local CLI.
+
+```sh
+node dist/cli.js auth keygen --out .tw-auth
+node dist/cli.js auth issue-token \
+  --key .tw-auth/private-key.jwk \
+  --worker-name tw-api-app \
+  --sub teacher \
+  --role admin \
+  --scope posts:read \
+  --scope posts:write \
+  --ttl 1h
+```
+
+`auth keygen` writes the private key, the public JWK and `jwks.json` into `--out` (default `.tw-auth`; `--kid` sets the key ID). `auth issue-token` requires `--key` and `--sub`; `--role` defaults to `user`, `--scope` can be repeated, and `--ttl` accepts values such as `900s`, `15m`, `1h` or `7d`. Set the contents of `.tw-auth/jwks.json` on the Worker as `BEARER_JWKS`; `BEARER_JWT_ISSUER` and `BEARER_JWT_AUDIENCE` can be set when you need to pin the issuer and audience.
+
+### External OAuth/OIDC sign-in
+
+When the IR has an `auth` section (`mode: "external-oauth-oidc"`, `providers`, `protectedRoutes`), the generated Worker serves `/auth/login`, `/auth/login/:provider`, `/auth/callback/:provider`, `/auth/logout` and `/auth/me`, and guards the protected routes. Supported providers are Google, Microsoft and GitHub. Set their credentials and the session key as Cloudflare Secrets:
+
+```sh
+wrangler secret put GOOGLE_CLIENT_ID
+wrangler secret put GOOGLE_CLIENT_SECRET
+wrangler secret put GITHUB_CLIENT_ID
+wrangler secret put GITHUB_CLIENT_SECRET
+wrangler secret put MICROSOFT_CLIENT_ID
+wrangler secret put MICROSOFT_CLIENT_SECRET
+wrangler secret put SESSION_SECRET
+```
+
+The block specification is in [docs/auth-blocks.ja.md](docs/auth-blocks.ja.md).
+
+## Programmatic API
+
+The package exports two entry points, so the generator can be used without the CLI.
+
+```ts
+import {generateCloudflareWorkerFiles} from '@kubohiroya/turbowarp-cloudflare-worker/generator';
+import {parseWorkerIr, type CloudflareWorkerIr} from '@kubohiroya/turbowarp-cloudflare-worker/ir';
+
+const files = generateCloudflareWorkerFiles(irJson); // GeneratedFile[] ({path, contents})
+```
+
+`/generator` provides `generateCloudflareWorkerFiles(input)`, which validates the IR and returns the files to write. `/ir` provides the IR types, `parseWorkerIr(value)` and the helpers `normalizeHttpMethod` and `normalizeRoutePath`.
+
 See [docs/architecture.ja.md](docs/architecture.ja.md) for the Japanese architecture note.
 
 ## License
