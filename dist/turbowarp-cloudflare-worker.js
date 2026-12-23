@@ -10953,7 +10953,7 @@ function createPackageJson(name) {
 			deploy: "wrangler deploy",
 			typecheck: "tsc --noEmit"
 		},
-		dependencies: { hono: "^4.10.7" },
+		dependencies: { hono: "^5.0.5" },
 		devDependencies: {
 			"@cloudflare/workers-types": "^5.20260826.1",
 			typescript: "^5.9.3",

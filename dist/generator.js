@@ -46,7 +46,7 @@ function createPackageJson(name) {
             typecheck: 'tsc --noEmit'
         },
         dependencies: {
-            hono: '^4.10.7'
+            hono: '^5.0.5'
         },
         devDependencies: {
             '@cloudflare/workers-types': '^5.20260826.1',
