@@ -14,9 +14,9 @@ The MVP target is Cloudflare Workers + TypeScript + Hono. Authentication is expe
 
 ## Runnable sample
 
-[**Open the demo in TurboWarp Editor**](https://turbowarp.org/editor?project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-cloudflare-worker%2Fsamples%2Fgenerate-hello-worker.sb3) · [Download the SB3](https://kubohiroya.github.io/turbowarp-cloudflare-worker/samples/generate-hello-worker.sb3)
+[**Open the demo in TurboWarp Plus Editor**](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=en&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-cloudflare-worker%2Fsamples%2Fgenerate-hello-worker.sb3) · [Download the SB3](https://kubohiroya.github.io/turbowarp-cloudflare-worker/samples/generate-hello-worker.sb3)
 
-Choose **Allow** and click the green flag.
+Click the green flag.
 `createHandlerIr`, `createWorkerIr` and `generateFilesJson` generate the files for GET /hello.
 Both generated-route and response checks are true. The full Worker files JSON is stored in a hidden variable.
 

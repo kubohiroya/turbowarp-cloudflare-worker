@@ -14,9 +14,9 @@
 
 ## 実行できるサンプル
 
-[**TurboWarp Editorでデモを開く**](https://turbowarp.org/editor?project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-cloudflare-worker%2Fsamples%2Fgenerate-hello-worker.sb3) · [SB3をダウンロード](https://kubohiroya.github.io/turbowarp-cloudflare-worker/samples/generate-hello-worker.sb3)
+[**TurboWarp Plus Editorでデモを開く**](https://kubohiroya.github.io/turbowarp-plus-editor/editor.html?lang=ja&project_url=https%3A%2F%2Fkubohiroya.github.io%2Fturbowarp-cloudflare-worker%2Fsamples%2Fgenerate-hello-worker.sb3) · [SB3をダウンロード](https://kubohiroya.github.io/turbowarp-cloudflare-worker/samples/generate-hello-worker.sb3)
 
-**Allow**で読み込みを許可し、緑の旗を押します。
+緑の旗を押します。
 `createHandlerIr`・`createWorkerIr`・`generateFilesJson`でGET /hello用ファイルを生成。サンプルの元データと期待結果は[`samples/README.md`](samples/README.md)に記載しています。
 
 `pnpm run samples:build`でSB3を再生成し、`pnpm run samples:check`で更新漏れと生成処理を確認します。
