@@ -64,9 +64,9 @@
     "pack:check": "npm pack --dry-run --ignore-scripts",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run check:dist && pnpm run repo:check && pnpm run pack:check && pnpm run samples:check",
     "check:dist": "pnpm run build",
-    "samples:build": "node scripts/build-samples.mjs",
-    "samples:check": "node scripts/build-samples.mjs --check && node --test scripts/verify-samples.mjs",
-    "pages:build": "node scripts/prepare-pages.mjs"
+    "samples:build": "turbowarp-extension-tools samples build",
+    "samples:check": "turbowarp-extension-tools samples check",
+    "pages:build": "turbowarp-extension-tools pages"
   },
   "bin": {
     "turbowarp-cloudflare-worker": "./dist/cli.js"
@@ -79,6 +79,7 @@
     "@cloudflare/workers-types": "^5.20260826.1",
     "@eslint/js": "^9.39.5",
     "@kubohiroya/turbowarp-extension-manifest": "^0.12.0",
+    "@kubohiroya/turbowarp-extension-tools": "^0.1.2",
     "@kubohiroya/vite-plugin-turbowarp-extension": "^1.1.0",
     "@types/node": "^24.13.3",
     "eslint": "^9.39.5",
