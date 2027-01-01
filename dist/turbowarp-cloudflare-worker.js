@@ -4,7 +4,7 @@
 // By: Hiroya Kubo
 // License: MPL-2.0
 // Unsandboxed: optional
-// Version: 0.9.7
+// Version: 0.9.8
 // Package: @kubohiroya/turbowarp-cloudflare-worker
 // Repository: https://github.com/kubohiroya/turbowarp-cloudflare-worker
 
