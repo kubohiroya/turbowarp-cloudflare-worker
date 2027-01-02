@@ -2,11 +2,27 @@
   "schemaVersion": 1,
   "productName": "turbowarp-cloudflare-worker",
   "packageType": "cloudflare-codegen-extension",
+  "author": {
+    "name": "Hiroya Kubo",
+    "email": "hiroya@cuc.ac.jp",
+    "url": "https://github.com/kubohiroya"
+  },
+  "repository": "kubohiroya/turbowarp-cloudflare-worker",
   "licensePolicy": "mpl-2.0",
   "readmeLanguages": ["en", "ja"],
   "canonicalReadme": "README.md",
   "localizedReadmes": {
     "ja": "README.ja.md"
+  },
+  "readme": {
+    "headings": {
+      "What it does": "MVP Scope",
+      "Requirements and safety": false,
+      "Block reference": false
+    },
+    "generatedBlocks": false,
+    "pinnedExample": false,
+    "bundle": false
   },
   "node": {
     "minimum": "24"
