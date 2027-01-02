@@ -4,7 +4,7 @@
 // By: Hiroya Kubo
 // License: MPL-2.0
 // Unsandboxed: optional
-// Version: 0.9.9
+// Version: 0.9.10
 // Package: @kubohiroya/turbowarp-cloudflare-worker
 // Repository: https://github.com/kubohiroya/turbowarp-cloudflare-worker
 
@@ -50,6 +50,66 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 	enumerable: true
 }) : target, mod));
 var __toCommonJS = (mod) => __hasOwnProp.call(mod, "module.exports") ? mod["module.exports"] : __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+var JsonSnapshotError = class extends Error {
+	constructor(kind, dataPath) {
+		super("JSON snapshot failed.");
+		this.kind = kind;
+		this.dataPath = dataPath;
+	}
+};
+function appendPointer(path, key) {
+	return `${path}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
+}
+/** Copy JSON values without invoking accessors, toJSON, or input iterators. */
+function snapshotJson(value) {
+	const active = /* @__PURE__ */ new WeakSet();
+	let remaining = 1e5;
+	const visit = (input, path, depth) => {
+		if (--remaining < 0 || depth > 128) throw new JsonSnapshotError("limit", path);
+		if (input === null || typeof input === "string" || typeof input === "boolean") return input;
+		if (typeof input === "number" && Number.isFinite(input)) return input;
+		if (typeof input !== "object" || input === null || active.has(input)) throw new JsonSnapshotError("invalid", path);
+		const array = Array.isArray(input);
+		const prototype = Object.getPrototypeOf(input);
+		if (!array && prototype !== null && prototype !== Object.prototype) throw new JsonSnapshotError("invalid", path);
+		if (Object.getOwnPropertySymbols(input).length) throw new JsonSnapshotError("invalid", path);
+		active.add(input);
+		try {
+			if (array) {
+				const length = input.length;
+				if (!Number.isSafeInteger(length) || length > remaining) throw new JsonSnapshotError("limit", path);
+				const result = [];
+				for (let i = 0; i < length; i++) {
+					const child = appendPointer(path, String(i));
+					const descriptor = Object.getOwnPropertyDescriptor(input, i);
+					if (!descriptor || !("value" in descriptor)) throw new JsonSnapshotError("invalid", child);
+					result.push(visit(descriptor.value, child, depth + 1));
+				}
+				for (const key of Object.keys(input)) if (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= length) throw new JsonSnapshotError("invalid", appendPointer(path, key));
+				return result;
+			}
+			const result = {};
+			for (const key of Object.keys(input)) {
+				const child = appendPointer(path, key);
+				const descriptor = Object.getOwnPropertyDescriptor(input, key);
+				if (!descriptor || !("value" in descriptor)) throw new JsonSnapshotError("invalid", child);
+				Object.defineProperty(result, key, {
+					value: visit(descriptor.value, child, depth + 1),
+					enumerable: true,
+					writable: true,
+					configurable: true
+				});
+			}
+			return result;
+		} finally {
+			active.delete(input);
+		}
+	};
+	return visit(value, "", 0);
+}
+function isJsonRecord(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 var require_code$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.regexpCode = exports.getEsmExportName = exports.getProperty = exports.safeStringify = exports.stringify = exports.strConcat = exports.addCodeArg = exports.str = exports._ = exports.nil = exports._Code = exports.Name = exports.IDENTIFIER = exports._CodeOrName = void 0;
@@ -9053,66 +9113,6 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports.default = fastUri;
 	module.exports.fastUri = fastUri;
 }));
-var JsonSnapshotError = class extends Error {
-	constructor(kind, dataPath) {
-		super("JSON snapshot failed.");
-		this.kind = kind;
-		this.dataPath = dataPath;
-	}
-};
-function appendPointer(path, key) {
-	return `${path}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
-}
-/** Copy JSON values without invoking accessors, toJSON, or input iterators. */
-function snapshotJson(value) {
-	const active = /* @__PURE__ */ new WeakSet();
-	let remaining = 1e5;
-	const visit = (input, path, depth) => {
-		if (--remaining < 0 || depth > 128) throw new JsonSnapshotError("limit", path);
-		if (input === null || typeof input === "string" || typeof input === "boolean") return input;
-		if (typeof input === "number" && Number.isFinite(input)) return input;
-		if (typeof input !== "object" || input === null || active.has(input)) throw new JsonSnapshotError("invalid", path);
-		const array = Array.isArray(input);
-		const prototype = Object.getPrototypeOf(input);
-		if (!array && prototype !== null && prototype !== Object.prototype) throw new JsonSnapshotError("invalid", path);
-		if (Object.getOwnPropertySymbols(input).length) throw new JsonSnapshotError("invalid", path);
-		active.add(input);
-		try {
-			if (array) {
-				const length = input.length;
-				if (!Number.isSafeInteger(length) || length > remaining) throw new JsonSnapshotError("limit", path);
-				const result = [];
-				for (let i = 0; i < length; i++) {
-					const child = appendPointer(path, String(i));
-					const descriptor = Object.getOwnPropertyDescriptor(input, i);
-					if (!descriptor || !("value" in descriptor)) throw new JsonSnapshotError("invalid", child);
-					result.push(visit(descriptor.value, child, depth + 1));
-				}
-				for (const key of Object.keys(input)) if (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= length) throw new JsonSnapshotError("invalid", appendPointer(path, key));
-				return result;
-			}
-			const result = {};
-			for (const key of Object.keys(input)) {
-				const child = appendPointer(path, key);
-				const descriptor = Object.getOwnPropertyDescriptor(input, key);
-				if (!descriptor || !("value" in descriptor)) throw new JsonSnapshotError("invalid", child);
-				Object.defineProperty(result, key, {
-					value: visit(descriptor.value, child, depth + 1),
-					enumerable: true,
-					writable: true,
-					configurable: true
-				});
-			}
-			return result;
-		} finally {
-			active.delete(input);
-		}
-	};
-	return visit(value, "", 0);
-}
-function isJsonRecord(value) {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 var import_ajv = require_ajv();
 var import__2020 = require__2020();
 var import_dist = /* @__PURE__ */ __toESM(require_dist(), 1);
@@ -9457,253 +9457,44 @@ function compileSchemaBundle(input) {
 		});
 	}
 }
-function deepFreeze(value) {
-	if (value !== null && typeof value === "object") {
-		Object.values(value).forEach(deepFreeze);
-		Object.freeze(value);
-	}
-	return value;
-}
-function ownerFailure(scope, code) {
-	return Object.freeze({
-		kind: "execution-error",
-		diagnostics: Object.freeze([Object.freeze({
-			scope,
-			phase: "execution",
-			operation: "semantic",
-			code
-		})])
-	});
-}
-function asyncResult(value) {
+var validateCandidate = ({ argument, validate }, accepts) => (candidate, _context, snapshot) => {
 	try {
-		Promise.prototype.then.call(value, () => void 0, () => void 0);
-		return true;
+		if (accepts(candidate) && (!validate || validate(candidate, snapshot))) return [];
 	} catch (_a) {}
-	return "then" in value;
-}
-/** Validate one protected candidate/context snapshot, then invoke a synchronous owner at most once. */
-function validateSchemaInput(compiled, data, options) {
-	let scope = scopeFor(compiled);
-	let context;
-	let owner;
-	try {
-		if (!isJsonRecord(options)) return ownerFailure(scope, "owner-context-invalid");
-		const descriptor = Object.getOwnPropertyDescriptor(options, "context");
-		if (!descriptor || !("value" in descriptor)) return ownerFailure(scope, "owner-context-invalid");
-		const candidate = snapshotJson(descriptor.value);
-		if (!isJsonRecord(candidate) || typeof candidate.consumerId !== "string" || typeof candidate.nowMs !== "number" || !Number.isFinite(candidate.nowMs) || !Object.hasOwn(candidate, "settings")) return ownerFailure(scope, "owner-context-invalid");
-		context = deepFreeze(candidate);
-		scope = Object.freeze({
-			...scope,
-			consumerId: context.consumerId
-		});
-		const ownerDescriptor = Object.getOwnPropertyDescriptor(options, "ownerValidate");
-		if (ownerDescriptor && !("value" in ownerDescriptor)) return ownerFailure(scope, "owner-result-invalid");
-		owner = ownerDescriptor === null || ownerDescriptor === void 0 ? void 0 : ownerDescriptor.value;
-		if (owner !== void 0 && typeof owner !== "function") return ownerFailure(scope, "owner-result-invalid");
-	} catch (_a) {
-		return ownerFailure(scope, "owner-context-invalid");
-	}
-	let input;
-	try {
-		input = deepFreeze(snapshotJson(data));
-		const structural = compiled.validate(input, { consumerId: context.consumerId });
-		if (!isJsonRecord(structural) || !Array.isArray(structural.diagnostics) || (structural.kind === "valid" ? structural.diagnostics.length !== 0 : structural.diagnostics.length === 0) || ![
-			"valid",
-			"invalid",
-			"execution-error"
-		].includes(structural.kind)) throw new Error();
-		if (structural.kind !== "valid") return structural;
-	} catch (error) {
-		if (error instanceof JsonSnapshotError && error.kind === "invalid") return Object.freeze({
-			kind: "invalid",
-			diagnostics: Object.freeze([Object.freeze({
-				scope,
-				phase: "structure",
-				code: "input-not-json",
-				dataPath: error.dataPath
-			})])
-		});
-		return Object.freeze({
-			kind: "execution-error",
-			diagnostics: Object.freeze([Object.freeze({
-				scope,
-				phase: "execution",
-				operation: "structure",
-				code: error instanceof JsonSnapshotError && error.kind === "limit" || error instanceof RangeError ? "limit-exceeded" : "engine-failed"
-			})])
-		});
-	}
-	if (!owner) return Object.freeze({
-		kind: "valid",
-		diagnostics: Object.freeze([])
-	});
-	let result;
-	try {
-		result = owner(input, context);
-	} catch (_b) {
-		return ownerFailure(scope, "owner-validation-failed");
-	}
-	try {
-		if (result !== null && (typeof result === "object" || typeof result === "function") && asyncResult(result)) return ownerFailure(scope, "async-owner-unsupported");
-		const snapshot = snapshotJson(result);
-		if (!isJsonRecord(snapshot) || !Array.isArray(snapshot.issues)) return ownerFailure(scope, "owner-result-invalid");
-		if (snapshot.kind === "valid" && snapshot.issues.length === 0) return Object.freeze({
-			kind: "valid",
-			diagnostics: Object.freeze([])
-		});
-		if (snapshot.kind !== "invalid" || snapshot.issues.length === 0) return ownerFailure(scope, "owner-result-invalid");
-		const diagnostics = [];
-		for (const issue of snapshot.issues) {
-			if (!isJsonRecord(issue) || typeof issue.dataPath !== "string" || issue.dataPath !== "" && !issue.dataPath.startsWith("/") || /~(?:[^01]|$)/u.test(issue.dataPath) || typeof issue.ruleId !== "string") return ownerFailure(scope, "owner-result-invalid");
-			diagnostics.push(Object.freeze({
-				scope,
-				phase: "semantic",
-				code: "owner-input-invalid",
-				dataPath: issue.dataPath,
-				ruleId: issue.ruleId
-			}));
-		}
-		return Object.freeze({
-			kind: "invalid",
-			diagnostics: Object.freeze(diagnostics)
-		});
-	} catch (_c) {
-		return ownerFailure(scope, "owner-result-invalid");
-	}
-}
-var numberToken = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u;
-var invalidNumber = Object.freeze({
-	kind: "invalid",
-	code: "fixed-number-input-invalid"
+	return [{
+		path: argument,
+		message: "Check this value before saving."
+	}];
+};
+var labelled = ({ label, help }) => ({
+	...label === void 0 ? {} : { label },
+	...help === void 0 ? {} : { help }
 });
-/**
-* Parse a NEW numeric draft according to NP-finite-new-input-v1.
-* Never apply this to opening/no-op raw values or use it as an owner validator.
-* Keep the validated token so negative zero, precision and exponent spelling survive.
-*/
-function parseFixedNumberInput(input) {
-	if (typeof input === "number") {
-		if (!Number.isFinite(input)) return invalidNumber;
-		return Object.freeze({
-			kind: "valid",
-			token: Object.is(input, -0) ? "-0" : String(input),
-			value: input
-		});
-	}
-	if (typeof input !== "string") return invalidNumber;
-	const token = input.trim();
-	if (!numberToken.test(token)) return invalidNumber;
-	const value = Number(token);
-	return Number.isFinite(value) ? Object.freeze({
-		kind: "valid",
-		token,
-		value
-	}) : invalidNumber;
-}
-/** Describes a 2020-12 schema that an extension keeps in `schemas/`. */
-function extensionSchemaBundle({ ownerId, contractId, document, ownerSource }) {
-	const source = {
-		repository: ownerId,
-		path: `schemas/${contractId}.schema.json`
-	};
+/** A closed list of values. An unknown saved value is shown as it is until a choice replaces it. */
+function fixedChoiceBinding(options) {
+	const { choices, normalize = (value) => value } = options;
+	const known = (value) => choices.some((choice) => choice.value === value);
 	return {
-		identity: {
-			ownerId,
-			contractId,
-			revision: "source-forms-v1",
-			variantId: "default"
+		argument: options.argument,
+		schemaBundle: options.schemaBundle,
+		control: {
+			kind: "enum",
+			...labelled(options),
+			choices
 		},
-		dialect: "2020-12",
-		root: {
-			retrievalUri: `https://kubohiroya.github.io/${ownerId}/${source.path}`,
-			document,
-			artifact: {
-				role: "canonical-schema",
-				source
-			}
+		read(value) {
+			if (typeof value !== "string") throw new TypeError("Invalid string projection.");
+			const choice = normalize(value);
+			return known(choice) ? choice : value;
 		},
-		resources: [],
-		provenance: {
-			canonicalSources: [source, {
-				repository: ownerId,
-				...ownerSource
-			}],
-			generatedFiles: [],
-			referenceSchemas: [],
-			generationSources: []
-		}
+		encode(value) {
+			if (typeof value !== "string" || !known(value)) throw new TypeError("Invalid new enum value.");
+			return value;
+		},
+		validateCandidate: validateCandidate(options, known)
 	};
 }
-/**
-* A source argument of one format: it must be readable, fit the schema and pass the extension's own
-* check. What the extension throws never reaches the diagnostics.
-*/
-function sourceTextBinding(options) {
-	const { argument, schemaBundle, read, check = read, format = "json", uiSchema } = options;
-	const compiled = compileSchemaBundle(schemaBundle);
-	const variantId = "default";
-	return {
-		argument,
-		variants: [{
-			variantId,
-			format,
-			schemaBundle,
-			...uiSchema ? { uiSchema } : {}
-		}],
-		decode: (source) => ({
-			source,
-			format,
-			variantId,
-			data: read(source)
-		}),
-		validateSource(source, context) {
-			if (compiled.kind !== "compiled") return {
-				source,
-				result: {
-					kind: "schema-error",
-					diagnostics: [{ code: "source-schema-invalid" }]
-				}
-			};
-			try {
-				const data = read(source);
-				return {
-					source,
-					result: validateSchemaInput(compiled.validator, data, {
-						context,
-						ownerValidate: () => {
-							try {
-								check(source);
-								return {
-									kind: "valid",
-									issues: []
-								};
-							} catch (_a) {
-								return {
-									kind: "invalid",
-									issues: [{
-										dataPath: "",
-										ruleId: "source-owner-invalid"
-									}]
-								};
-							}
-						}
-					})
-				};
-			} catch (_a) {
-				return {
-					source,
-					result: {
-						kind: "invalid",
-						diagnostics: [{ code: "source-decode-invalid" }]
-					}
-				};
-			}
-		}
-	};
-}
-var methods = {
+var methods$1 = {
 	fixedInputs: "registerFixedInputEditor",
 	schemaBundles: "registerSchemaBundle",
 	sourceEditors: "registerSourceEditor"
@@ -9713,7 +9504,7 @@ function startRegistration(scratch, runtime, definitions) {
 	const { gui = {} } = scratch || {};
 	const api = gui.blockEditors;
 	if (!api || api.apiVersion !== 1) return void 0;
-	const kinds = Object.keys(methods).filter((kind) => definitions[kind] && typeof api[methods[kind]] === "function");
+	const kinds = Object.keys(methods$1).filter((kind) => definitions[kind] && typeof api[methods$1[kind]] === "function");
 	if (!kinds.length) return void 0;
 	const events = runtime || {};
 	const removers = [];
@@ -9724,7 +9515,7 @@ function startRegistration(scratch, runtime, definitions) {
 		registered = false;
 		for (const remove of removers.splice(0).reverse()) remove();
 	};
-	const read = () => kinds.map((kind) => [methods[kind], definitions[kind]()]);
+	const read = () => kinds.map((kind) => [methods$1[kind], definitions[kind]()]);
 	const add = (groups) => {
 		registered = true;
 		try {
@@ -10065,181 +9856,265 @@ function fixedInputBundle(opcode, argument) {
 }
 var extensionId = "kubohiroyacloudflareworker";
 var repository = "turbowarp-cloudflare-worker";
-var fields = [
-	{
-		"opcode": "createHandlerIr",
-		"argument": "METHOD",
-		"control": "enum",
-		"choices": [
-			"GET",
-			"POST",
-			"PUT",
-			"PATCH",
-			"DELETE",
-			"OPTIONS",
-			"HEAD"
-		],
-		"normalization": "method",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "createProtectedRouteIr",
-		"argument": "METHOD",
-		"control": "enum",
-		"choices": [
-			"GET",
-			"POST",
-			"PUT",
-			"PATCH",
-			"DELETE",
-			"OPTIONS",
-			"HEAD",
-			"*"
-		],
-		"normalization": "method",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "createProtectedRouteIr",
-		"argument": "ON_UNAUTHENTICATED",
-		"control": "enum",
-		"choices": [
-			"redirect-login",
-			"json-401",
-			"forbid-403"
-		],
-		"normalization": "trim",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "createBearerRouteIr",
-		"argument": "METHOD",
-		"control": "enum",
-		"choices": [
-			"GET",
-			"POST",
-			"PUT",
-			"PATCH",
-			"DELETE",
-			"OPTIONS",
-			"HEAD",
-			"*"
-		],
-		"normalization": "method",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "createBearerRoleRouteIr",
-		"argument": "METHOD",
-		"control": "enum",
-		"choices": [
-			"GET",
-			"POST",
-			"PUT",
-			"PATCH",
-			"DELETE",
-			"OPTIONS",
-			"HEAD",
-			"*"
-		],
-		"normalization": "method",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	},
-	{
-		"opcode": "createBearerScopeRouteIr",
-		"argument": "METHOD",
-		"control": "enum",
-		"choices": [
-			"GET",
-			"POST",
-			"PUT",
-			"PATCH",
-			"DELETE",
-			"OPTIONS",
-			"HEAD",
-			"*"
-		],
-		"normalization": "method",
-		"shape": "text.TEXT",
-		"maxBytes": false
-	}
-];
-function literalString(value) {
-	if (typeof value !== "string") throw new TypeError("Expected a string literal.");
-	return value;
-}
-/** Legacy nonempty finite aliases are projections; opening never creates a write. */
-function existingFixedNumber(value) {
-	if (typeof value !== "string" && typeof value !== "number" || typeof value === "string" && value.trim() === "") throw new TypeError("Unavailable numeric projection.");
-	const number = Number(value);
-	if (!Number.isFinite(number)) throw new TypeError("Unavailable numeric projection.");
-	return number;
-}
-function normalizeChoice(field, raw) {
-	if (field.normalization === "lowercase") return raw.toLowerCase();
-	if (field.normalization === "method") return raw.trim().toUpperCase();
-	if (field.normalization === "trim") return raw.trim();
-	if (field.normalization === "parse-format") {
-		const lower = raw.trim().toLowerCase();
-		return lower === "json" ? "JSON" : lower === "yaml" ? "YAML" : lower === "auto" ? "auto" : raw;
-	}
-	return raw;
-}
-function binding(field) {
-	return {
-		argument: field.argument,
-		schemaBundle: fixedInputBundle(field.opcode, field.argument),
-		control: {
-			kind: field.control,
-			...field.control === "enum" ? { choices: field.choices.map((value) => ({ value })) } : {}
-		},
-		read(value) {
-			return field.control === "number" ? existingFixedNumber(value) : normalizeChoice(field, literalString(value));
-		},
-		encode(value) {
-			if (field.control === "number") {
-				const parsed = parseFixedNumberInput(value);
-				if (parsed.kind !== "valid") throw new TypeError("Invalid new numeric input.");
-				return parsed.token;
-			}
-			const raw = literalString(value), normalized = normalizeChoice(field, raw);
-			if (!field.choices.includes(normalized)) throw new TypeError("Unsupported fixed choice.");
-			return field.shape === "menu-shadow" || field.shape === "direct-field-dropdown" ? normalized : raw;
-		},
-		validateCandidate(value) {
-			try {
-				if (field.control === "number") {
-					const number = existingFixedNumber(value);
-					if (field.maxBytes && (!Number.isSafeInteger(Math.trunc(number)) || Math.trunc(number) < 1)) return [{ message: "Invalid named body size." }];
-					return [];
-				}
-				return field.choices.includes(normalizeChoice(field, literalString(value))) ? [] : [{ message: "Unsupported fixed choice." }];
-			} catch {
-				return [{ message: "Invalid fixed input." }];
-			}
-		}
-	};
-}
-var fixedInputEditors = [...new Set(fields.map((f) => f.opcode))].map((opcode) => ({
+var choice = (opcode, argument, values, normalize) => fixedChoiceBinding({
+	argument,
+	schemaBundle: fixedInputBundle(opcode, argument),
+	choices: values.map((value) => ({ value })),
+	normalize
+});
+var editor = (opcode, bindings) => ({
 	apiVersion: 1,
 	extensionId,
 	editorId: `${opcode}-fixed-inputs`,
 	opcodes: [`${extensionId}_${opcode}`],
 	contractId: `${repository}/${opcode}`,
 	contractRevision: "fixed-inputs-v1",
-	bindings: fields.filter((field) => field.opcode === opcode).map(binding),
+	bindings,
 	validationContext: () => ({
 		consumerId: repository,
 		nowMs: 0,
 		settings: null
 	})
-}));
+});
+var methods = [
+	"GET",
+	"POST",
+	"PUT",
+	"PATCH",
+	"DELETE",
+	"OPTIONS",
+	"HEAD"
+];
+var method = (value) => value.trim().toUpperCase();
+var fixedInputEditors = [
+	editor("createHandlerIr", [choice("createHandlerIr", "METHOD", methods, method)]),
+	editor("createProtectedRouteIr", [choice("createProtectedRouteIr", "METHOD", [...methods, "*"], method), choice("createProtectedRouteIr", "ON_UNAUTHENTICATED", [
+		"redirect-login",
+		"json-401",
+		"forbid-403"
+	], (value) => value.trim())]),
+	editor("createBearerRouteIr", [choice("createBearerRouteIr", "METHOD", [...methods, "*"], method)]),
+	editor("createBearerRoleRouteIr", [choice("createBearerRoleRouteIr", "METHOD", [...methods, "*"], method)]),
+	editor("createBearerScopeRouteIr", [choice("createBearerScopeRouteIr", "METHOD", [...methods, "*"], method)])
+];
 var fixedInputRegistration = (scratch) => createFixedInputRegistration(scratch, () => fixedInputEditors);
+function deepFreeze(value) {
+	if (value !== null && typeof value === "object") {
+		Object.values(value).forEach(deepFreeze);
+		Object.freeze(value);
+	}
+	return value;
+}
+function ownerFailure(scope, code) {
+	return Object.freeze({
+		kind: "execution-error",
+		diagnostics: Object.freeze([Object.freeze({
+			scope,
+			phase: "execution",
+			operation: "semantic",
+			code
+		})])
+	});
+}
+function asyncResult(value) {
+	try {
+		Promise.prototype.then.call(value, () => void 0, () => void 0);
+		return true;
+	} catch (_a) {}
+	return "then" in value;
+}
+/** Validate one protected candidate/context snapshot, then invoke a synchronous owner at most once. */
+function validateSchemaInput(compiled, data, options) {
+	let scope = scopeFor(compiled);
+	let context;
+	let owner;
+	try {
+		if (!isJsonRecord(options)) return ownerFailure(scope, "owner-context-invalid");
+		const descriptor = Object.getOwnPropertyDescriptor(options, "context");
+		if (!descriptor || !("value" in descriptor)) return ownerFailure(scope, "owner-context-invalid");
+		const candidate = snapshotJson(descriptor.value);
+		if (!isJsonRecord(candidate) || typeof candidate.consumerId !== "string" || typeof candidate.nowMs !== "number" || !Number.isFinite(candidate.nowMs) || !Object.hasOwn(candidate, "settings")) return ownerFailure(scope, "owner-context-invalid");
+		context = deepFreeze(candidate);
+		scope = Object.freeze({
+			...scope,
+			consumerId: context.consumerId
+		});
+		const ownerDescriptor = Object.getOwnPropertyDescriptor(options, "ownerValidate");
+		if (ownerDescriptor && !("value" in ownerDescriptor)) return ownerFailure(scope, "owner-result-invalid");
+		owner = ownerDescriptor === null || ownerDescriptor === void 0 ? void 0 : ownerDescriptor.value;
+		if (owner !== void 0 && typeof owner !== "function") return ownerFailure(scope, "owner-result-invalid");
+	} catch (_a) {
+		return ownerFailure(scope, "owner-context-invalid");
+	}
+	let input;
+	try {
+		input = deepFreeze(snapshotJson(data));
+		const structural = compiled.validate(input, { consumerId: context.consumerId });
+		if (!isJsonRecord(structural) || !Array.isArray(structural.diagnostics) || (structural.kind === "valid" ? structural.diagnostics.length !== 0 : structural.diagnostics.length === 0) || ![
+			"valid",
+			"invalid",
+			"execution-error"
+		].includes(structural.kind)) throw new Error();
+		if (structural.kind !== "valid") return structural;
+	} catch (error) {
+		if (error instanceof JsonSnapshotError && error.kind === "invalid") return Object.freeze({
+			kind: "invalid",
+			diagnostics: Object.freeze([Object.freeze({
+				scope,
+				phase: "structure",
+				code: "input-not-json",
+				dataPath: error.dataPath
+			})])
+		});
+		return Object.freeze({
+			kind: "execution-error",
+			diagnostics: Object.freeze([Object.freeze({
+				scope,
+				phase: "execution",
+				operation: "structure",
+				code: error instanceof JsonSnapshotError && error.kind === "limit" || error instanceof RangeError ? "limit-exceeded" : "engine-failed"
+			})])
+		});
+	}
+	if (!owner) return Object.freeze({
+		kind: "valid",
+		diagnostics: Object.freeze([])
+	});
+	let result;
+	try {
+		result = owner(input, context);
+	} catch (_b) {
+		return ownerFailure(scope, "owner-validation-failed");
+	}
+	try {
+		if (result !== null && (typeof result === "object" || typeof result === "function") && asyncResult(result)) return ownerFailure(scope, "async-owner-unsupported");
+		const snapshot = snapshotJson(result);
+		if (!isJsonRecord(snapshot) || !Array.isArray(snapshot.issues)) return ownerFailure(scope, "owner-result-invalid");
+		if (snapshot.kind === "valid" && snapshot.issues.length === 0) return Object.freeze({
+			kind: "valid",
+			diagnostics: Object.freeze([])
+		});
+		if (snapshot.kind !== "invalid" || snapshot.issues.length === 0) return ownerFailure(scope, "owner-result-invalid");
+		const diagnostics = [];
+		for (const issue of snapshot.issues) {
+			if (!isJsonRecord(issue) || typeof issue.dataPath !== "string" || issue.dataPath !== "" && !issue.dataPath.startsWith("/") || /~(?:[^01]|$)/u.test(issue.dataPath) || typeof issue.ruleId !== "string") return ownerFailure(scope, "owner-result-invalid");
+			diagnostics.push(Object.freeze({
+				scope,
+				phase: "semantic",
+				code: "owner-input-invalid",
+				dataPath: issue.dataPath,
+				ruleId: issue.ruleId
+			}));
+		}
+		return Object.freeze({
+			kind: "invalid",
+			diagnostics: Object.freeze(diagnostics)
+		});
+	} catch (_c) {
+		return ownerFailure(scope, "owner-result-invalid");
+	}
+}
+/** Describes a 2020-12 schema that an extension keeps in `schemas/`. */
+function extensionSchemaBundle({ ownerId, contractId, document, ownerSource }) {
+	const source = {
+		repository: ownerId,
+		path: `schemas/${contractId}.schema.json`
+	};
+	return {
+		identity: {
+			ownerId,
+			contractId,
+			revision: "source-forms-v1",
+			variantId: "default"
+		},
+		dialect: "2020-12",
+		root: {
+			retrievalUri: `https://kubohiroya.github.io/${ownerId}/${source.path}`,
+			document,
+			artifact: {
+				role: "canonical-schema",
+				source
+			}
+		},
+		resources: [],
+		provenance: {
+			canonicalSources: [source, {
+				repository: ownerId,
+				...ownerSource
+			}],
+			generatedFiles: [],
+			referenceSchemas: [],
+			generationSources: []
+		}
+	};
+}
+/**
+* A source argument of one format: it must be readable, fit the schema and pass the extension's own
+* check. What the extension throws never reaches the diagnostics.
+*/
+function sourceTextBinding(options) {
+	const { argument, schemaBundle, read, check = read, format = "json", uiSchema } = options;
+	const compiled = compileSchemaBundle(schemaBundle);
+	const variantId = "default";
+	return {
+		argument,
+		variants: [{
+			variantId,
+			format,
+			schemaBundle,
+			...uiSchema ? { uiSchema } : {}
+		}],
+		decode: (source) => ({
+			source,
+			format,
+			variantId,
+			data: read(source)
+		}),
+		validateSource(source, context) {
+			if (compiled.kind !== "compiled") return {
+				source,
+				result: {
+					kind: "schema-error",
+					diagnostics: [{ code: "source-schema-invalid" }]
+				}
+			};
+			try {
+				const data = read(source);
+				return {
+					source,
+					result: validateSchemaInput(compiled.validator, data, {
+						context,
+						ownerValidate: () => {
+							try {
+								check(source);
+								return {
+									kind: "valid",
+									issues: []
+								};
+							} catch (_a) {
+								return {
+									kind: "invalid",
+									issues: [{
+										dataPath: "",
+										ruleId: "source-owner-invalid"
+									}]
+								};
+							}
+						}
+					})
+				};
+			} catch (_a) {
+				return {
+					source,
+					result: {
+						kind: "invalid",
+						diagnostics: [{ code: "source-decode-invalid" }]
+					}
+				};
+			}
+		}
+	};
+}
 var extensionConfig = {
 	id: "kubohiroyacloudflareworker",
 	slug: "turbowarp-cloudflare-worker",
