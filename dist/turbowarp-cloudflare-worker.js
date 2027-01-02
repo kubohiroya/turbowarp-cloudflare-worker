@@ -4,7 +4,7 @@
 // By: Hiroya Kubo
 // License: MPL-2.0
 // Unsandboxed: optional
-// Version: 0.9.8
+// Version: 0.9.9
 // Package: @kubohiroya/turbowarp-cloudflare-worker
 // Repository: https://github.com/kubohiroya/turbowarp-cloudflare-worker
 
@@ -9602,11 +9602,119 @@ function parseFixedNumberInput(input) {
 		value
 	}) : invalidNumber;
 }
-/** Registers at once, and again for each project until disposed. */
+/** Describes a 2020-12 schema that an extension keeps in `schemas/`. */
+function extensionSchemaBundle({ ownerId, contractId, document, ownerSource }) {
+	const source = {
+		repository: ownerId,
+		path: `schemas/${contractId}.schema.json`
+	};
+	return {
+		identity: {
+			ownerId,
+			contractId,
+			revision: "source-forms-v1",
+			variantId: "default"
+		},
+		dialect: "2020-12",
+		root: {
+			retrievalUri: `https://kubohiroya.github.io/${ownerId}/${source.path}`,
+			document,
+			artifact: {
+				role: "canonical-schema",
+				source
+			}
+		},
+		resources: [],
+		provenance: {
+			canonicalSources: [source, {
+				repository: ownerId,
+				...ownerSource
+			}],
+			generatedFiles: [],
+			referenceSchemas: [],
+			generationSources: []
+		}
+	};
+}
+/**
+* A source argument of one format: it must be readable, fit the schema and pass the extension's own
+* check. What the extension throws never reaches the diagnostics.
+*/
+function sourceTextBinding(options) {
+	const { argument, schemaBundle, read, check = read, format = "json", uiSchema } = options;
+	const compiled = compileSchemaBundle(schemaBundle);
+	const variantId = "default";
+	return {
+		argument,
+		variants: [{
+			variantId,
+			format,
+			schemaBundle,
+			...uiSchema ? { uiSchema } : {}
+		}],
+		decode: (source) => ({
+			source,
+			format,
+			variantId,
+			data: read(source)
+		}),
+		validateSource(source, context) {
+			if (compiled.kind !== "compiled") return {
+				source,
+				result: {
+					kind: "schema-error",
+					diagnostics: [{ code: "source-schema-invalid" }]
+				}
+			};
+			try {
+				const data = read(source);
+				return {
+					source,
+					result: validateSchemaInput(compiled.validator, data, {
+						context,
+						ownerValidate: () => {
+							try {
+								check(source);
+								return {
+									kind: "valid",
+									issues: []
+								};
+							} catch (_a) {
+								return {
+									kind: "invalid",
+									issues: [{
+										dataPath: "",
+										ruleId: "source-owner-invalid"
+									}]
+								};
+							}
+						}
+					})
+				};
+			} catch (_a) {
+				return {
+					source,
+					result: {
+						kind: "invalid",
+						diagnostics: [{ code: "source-decode-invalid" }]
+					}
+				};
+			}
+		}
+	};
+}
+var methods = {
+	fixedInputs: "registerFixedInputEditor",
+	schemaBundles: "registerSchemaBundle",
+	sourceEditors: "registerSourceEditor"
+};
+/** Registers at once, and again for each project until disposed. Kinds that the GUI lacks are left out. */
 function startRegistration(scratch, runtime, definitions) {
 	const { gui = {} } = scratch || {};
 	const api = gui.blockEditors;
-	if (!api || api.apiVersion !== 1 || typeof api.registerFixedInputEditor !== "function") return void 0;
+	if (!api || api.apiVersion !== 1) return void 0;
+	const kinds = Object.keys(methods).filter((kind) => definitions[kind] && typeof api[methods[kind]] === "function");
+	if (!kinds.length) return void 0;
 	const events = runtime || {};
 	const removers = [];
 	let registered = false;
@@ -9616,13 +9724,13 @@ function startRegistration(scratch, runtime, definitions) {
 		registered = false;
 		for (const remove of removers.splice(0).reverse()) remove();
 	};
-	const register = () => {
-		if (disposed || registered) return;
+	const read = () => kinds.map((kind) => [methods[kind], definitions[kind]()]);
+	const add = (groups) => {
 		registered = true;
 		try {
-			for (const definition of definitions) {
-				const remove = api.registerFixedInputEditor(definition);
-				if (typeof remove !== "function") throw new TypeError("Invalid fixed input registration disposer.");
+			for (const [method, group] of groups) for (const definition of group) {
+				const remove = api[method](definition);
+				if (typeof remove !== "function") throw new TypeError("Invalid block editor registration disposer.");
 				removers.push(remove);
 			}
 		} catch (error) {
@@ -9630,12 +9738,21 @@ function startRegistration(scratch, runtime, definitions) {
 			throw error;
 		}
 	};
+	const register = () => {
+		if (!disposed && !registered) add(read());
+	};
+	const refresh = () => {
+		if (disposed || between) return;
+		const groups = read();
+		release();
+		add(groups);
+	};
 	const restore = () => {
 		between = false;
 		try {
 			register();
 		} catch (error) {
-			console.error("Fixed input editors were not registered again:", error);
+			console.error("Block editors were not registered again:", error);
 		}
 	};
 	const suspend = () => {
@@ -9663,8 +9780,21 @@ function startRegistration(scratch, runtime, definitions) {
 	}
 	return {
 		register,
+		refresh,
 		betweenProjects: () => between,
 		dispose
+	};
+}
+/**
+* Registers fixed-input, JSON argument and source editors together, and again for each project,
+* until disposed. An extension that does this itself must stop, or its editors are registered
+* twice. Returns `undefined` when the GUI has none of the given kinds.
+*/
+function registerBlockEditors(scratch, runtime, definitions) {
+	const registration = startRegistration(scratch, runtime, definitions);
+	return registration && {
+		refresh: registration.refresh,
+		dispose: registration.dispose
 	};
 }
 /**
@@ -9696,7 +9826,7 @@ function createFixedInputRegistration(scratch, definitions, { waitForProject = f
 			if (!visible.length) return;
 			activeApi = gui.blockEditors;
 			activeEditors = editors;
-			current = startRegistration(scratch, vm.runtime, visible);
+			current = startRegistration(scratch, vm.runtime, { fixedInputs: () => visible });
 		},
 		dispose() {
 			disposed = true;
@@ -10121,156 +10251,6 @@ var extensionConfig = {
 	docsURI: "https://kubohiroya.github.io/turbowarp-cloudflare-worker/",
 	blockIconURI: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PHBhdGggZD0iTTI4LjAgMjcuMEwyOC4wIDUuME0yOC4wIDI3LjBMNDMuNiAxMS40TTI4LjAgMjcuMEw1MC4wIDI3LjBNMjguMCAyNy4wTDQzLjYgNDIuNk0yOC4wIDI3LjBMMjguMCA0OS4wTTI4LjAgMjcuMEwxMi40IDQyLjZNMjguMCAyNy4wTDYuMCAyNy4wTTI4LjAgMjcuMEwxMi40IDExLjQiIHN0cm9rZT0iIzI1NjNFQiIgc3Ryb2tlLXdpZHRoPSIxLjA0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjguMCAxMC4wTDQwLjAgMTUuMEw0NS4wIDI3LjBMNDAuMCAzOS4wTDI4LjAgNDQuMEwxNi4wIDM5LjBMMTEuMCAyNy4wTDE2LjAgMTUuMFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI1NjNFQiIgc3Ryb2tlLXdpZHRoPSIxLjMiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNMjIuNSAyMWgxMS41bDcgN3YxNC41YTIgMiAwIDAgMS0yIDJIMjIuNWEyIDIgMCAwIDEtMi0yVjIzYTIgMiAwIDAgMSAyLTJ6IiBmaWxsPSIjZmZmIiBzdHJva2U9IiMxNjMwNUMiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTM0IDIxdjdoNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTYzMDVDIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yOC41IDM5LjVhNC4yIDQuMiAwIDAgMSAuNi04LjMgNS42IDUuNiAwIDAgMSAxMC4zIDEuNiAzLjQgMy40IDAgMCAxLTEuMSA2Ljd6IiBmaWxsPSIjRjJBMzNBIi8+PHBhdGggZD0iTTE0IDBWOC4wIiBzdHJva2U9IiMxNjMwNUMiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTIuMyA4LjVMNi4xIDYuOUwzLjEgMi45TTE1LjcgOC41TDIxLjkgNi45TDI0LjkgMi45TTEyLjMgMTAuMEw1LjQgOS45TDIuMSA2LjlNMTUuNyAxMC4wTDIyLjYgOS45TDI1LjkgNi45TTEyLjMgMTEuOEw1LjQgMTEuOUwyLjEgMTQuOU0xNS43IDExLjhMMjIuNiAxMS45TDI1LjkgMTQuOU0xMi4zIDEzLjNMNi4xIDE0LjlMMy4xIDE4LjlNMTUuNyAxMy4zTDIxLjkgMTQuOUwyNC45IDE4LjkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE2MzA1QyIgc3Ryb2tlLXdpZHRoPSIxLjA1IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjEwLjkiIHI9IjMuNCIgZmlsbD0iIzE2MzA1QyIvPjxjaXJjbGUgY3g9IjE0IiBjeT0iMTUuMSIgcj0iMi4zIiBmaWxsPSIjMTYzMDVDIi8+PC9zdmc+"
 };
-function canonicalBundle(ownerId, contractId, document, ownerSource) {
-	const source = {
-		repository: ownerId,
-		path: `schemas/${contractId}.schema.json`
-	};
-	return {
-		identity: {
-			ownerId,
-			contractId,
-			revision: "source-forms-v1",
-			variantId: "default"
-		},
-		dialect: "2020-12",
-		root: {
-			retrievalUri: `https://kubohiroya.github.io/${ownerId}/schemas/${contractId}.schema.json`,
-			document,
-			artifact: {
-				role: "canonical-schema",
-				source
-			}
-		},
-		resources: [],
-		provenance: {
-			canonicalSources: [source, {
-				repository: ownerId,
-				...ownerSource
-			}],
-			generatedFiles: [],
-			referenceSchemas: [],
-			generationSources: []
-		}
-	};
-}
-function sourceBinding(argument, bundle, read, check = read, format = "json", uiSchema) {
-	const compiled = compileSchemaBundle(bundle);
-	return {
-		argument,
-		variants: [{
-			variantId: "default",
-			format,
-			schemaBundle: bundle,
-			...uiSchema ? { uiSchema } : {}
-		}],
-		decode(source) {
-			return {
-				source,
-				format,
-				variantId: "default",
-				data: read(source)
-			};
-		},
-		validateSource(source, context) {
-			if (compiled.kind !== "compiled") return {
-				source,
-				result: {
-					kind: "schema-error",
-					diagnostics: [{ code: "source-schema-invalid" }]
-				}
-			};
-			try {
-				const data = read(source);
-				return {
-					source,
-					result: validateSchemaInput(compiled.validator, data, {
-						context,
-						ownerValidate: () => {
-							try {
-								check(source);
-								return {
-									kind: "valid",
-									issues: []
-								};
-							} catch {
-								return {
-									kind: "invalid",
-									issues: [{
-										dataPath: "",
-										ruleId: "source-owner-invalid"
-									}]
-								};
-							}
-						}
-					})
-				};
-			} catch {
-				return {
-					source,
-					result: {
-						kind: "invalid",
-						diagnostics: [{ code: "source-decode-invalid" }]
-					}
-				};
-			}
-		}
-	};
-}
-/**
-* The optional capability keeps legacy hosts and the startup flag safely inactive.
-*
-* Every project load disposes the runtime, which releases the registrations, but the extension
-* stays loaded for the next project: the same definitions are registered again once that project
-* has loaded. Only the returned remover is final.
-*/
-function registerSourceEditors(scratch, definitions) {
-	const host = scratch;
-	const api = host.gui?.blockEditors;
-	if (api?.apiVersion !== 1 || typeof api.registerSourceEditor !== "function") return () => {};
-	const register = api.registerSourceEditor;
-	const removers = [];
-	let active = true;
-	let released = false;
-	const release = () => {
-		for (const remove of removers.splice(0).reverse()) remove();
-	};
-	const registerAll = () => {
-		try {
-			for (const definition of definitions) removers.push(register.call(api, definition));
-		} catch (error) {
-			release();
-			throw error;
-		}
-	};
-	const runtimeDisposed = () => {
-		release();
-		released = true;
-	};
-	const projectLoaded = () => {
-		if (!released) return;
-		released = false;
-		try {
-			registerAll();
-		} catch {}
-	};
-	const dispose = () => {
-		if (!active) return;
-		active = false;
-		host.vm?.runtime?.off?.("RUNTIME_DISPOSED", runtimeDisposed);
-		host.vm?.runtime?.off?.("PROJECT_LOADED", projectLoaded);
-		release();
-	};
-	try {
-		registerAll();
-		host.vm?.runtime?.on?.("RUNTIME_DISPOSED", runtimeDisposed);
-		host.vm?.runtime?.on?.("PROJECT_LOADED", projectLoaded);
-	} catch (error) {
-		dispose();
-		throw error;
-	}
-	return dispose;
-}
 var handler_ir_schema_default = {
 	$schema: "https://json-schema.org/draft/2020-12/schema",
 	$id: "https://kubohiroya.github.io/turbowarp-http-server-cloudflare/schemas/handler-ir.schema.json",
@@ -10664,21 +10644,41 @@ function isRecord(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var cloudflareSchemaBundles = {
-	handler: canonicalBundle("turbowarp-http-server-cloudflare", "handler-ir", handler_ir_schema_default, {
-		path: "src/ir.ts",
-		symbol: "parseWorkerIr"
+	handler: extensionSchemaBundle({
+		ownerId: "turbowarp-http-server-cloudflare",
+		contractId: "handler-ir",
+		document: handler_ir_schema_default,
+		ownerSource: {
+			path: "src/ir.ts",
+			symbol: "parseWorkerIr"
+		}
 	}),
-	worker: canonicalBundle("turbowarp-http-server-cloudflare", "worker-ir", worker_ir_schema_default, {
-		path: "src/ir.ts",
-		symbol: "parseWorkerIr"
+	worker: extensionSchemaBundle({
+		ownerId: "turbowarp-http-server-cloudflare",
+		contractId: "worker-ir",
+		document: worker_ir_schema_default,
+		ownerSource: {
+			path: "src/ir.ts",
+			symbol: "parseWorkerIr"
+		}
 	}),
-	routes: canonicalBundle("turbowarp-http-server-cloudflare", "protected-routes", protected_routes_schema_default, {
-		path: "src/ir.ts",
-		symbol: "parseWorkerIr"
+	routes: extensionSchemaBundle({
+		ownerId: "turbowarp-http-server-cloudflare",
+		contractId: "protected-routes",
+		document: protected_routes_schema_default,
+		ownerSource: {
+			path: "src/ir.ts",
+			symbol: "parseWorkerIr"
+		}
 	}),
-	auth: canonicalBundle("turbowarp-http-server-cloudflare", "auth-ir", auth_ir_schema_default, {
-		path: "src/ir.ts",
-		symbol: "parseWorkerIr"
+	auth: extensionSchemaBundle({
+		ownerId: "turbowarp-http-server-cloudflare",
+		contractId: "auth-ir",
+		document: auth_ir_schema_default,
+		ownerSource: {
+			path: "src/ir.ts",
+			symbol: "parseWorkerIr"
+		}
 	})
 };
 function handlersSource(source) {
@@ -10714,11 +10714,23 @@ var handlerHints = {
 	method: methodHints,
 	items: { method: methodHints }
 };
-var handlerBinding = () => sourceBinding("HANDLERS", cloudflareSchemaBundles.handler, JSON.parse, handlersSource, "json", handlerHints);
-var authBinding = () => sourceBinding("AUTH", cloudflareSchemaBundles.auth, JSON.parse, (source) => parseWorkerIr({
-	name: "editor-validation",
-	auth: JSON.parse(source)
-}), "json", authHints);
+var handlerBinding = () => sourceTextBinding({
+	argument: "HANDLERS",
+	schemaBundle: cloudflareSchemaBundles.handler,
+	read: JSON.parse,
+	check: handlersSource,
+	uiSchema: handlerHints
+});
+var authBinding = () => sourceTextBinding({
+	argument: "AUTH",
+	schemaBundle: cloudflareSchemaBundles.auth,
+	read: JSON.parse,
+	check: (source) => parseWorkerIr({
+		name: "editor-validation",
+		auth: JSON.parse(source)
+	}),
+	uiSchema: authHints
+});
 var sourceEditorDefinitions = [
 	{
 		editorId: "worker-handlers-source",
@@ -10728,17 +10740,29 @@ var sourceEditorDefinitions = [
 	{
 		editorId: "worker-ir-source",
 		opcodes: ["generateFilesJson"],
-		bindings: [sourceBinding("IR", cloudflareSchemaBundles.worker, JSON.parse, (source) => parseWorkerIr(JSON.parse(source)), "json", {
-			handlers: { items: { method: methodHints } },
-			auth: authHints
+		bindings: [sourceTextBinding({
+			argument: "IR",
+			schemaBundle: cloudflareSchemaBundles.worker,
+			read: JSON.parse,
+			check: (source) => parseWorkerIr(JSON.parse(source)),
+			uiSchema: {
+				handlers: { items: { method: methodHints } },
+				auth: authHints
+			}
 		})]
 	},
 	{
 		editorId: "protected-routes-source",
 		opcodes: ["createAuthIr"],
-		bindings: [sourceBinding("PROTECTED_ROUTES", cloudflareSchemaBundles.routes, JSON.parse, routesSource, "json", {
-			...routeHints,
-			items: routeHints
+		bindings: [sourceTextBinding({
+			argument: "PROTECTED_ROUTES",
+			schemaBundle: cloudflareSchemaBundles.routes,
+			read: JSON.parse,
+			check: routesSource,
+			uiSchema: {
+				...routeHints,
+				items: routeHints
+			}
 		})]
 	},
 	{
@@ -11699,11 +11723,11 @@ var authBlockIconUri = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy
 var CloudflareExtension = class {
 	constructor() {
 		this.fixedInputs = fixedInputRegistration(typeof Scratch === "undefined" ? void 0 : Scratch);
-		this.unregisterSourceEditors = registerSourceEditors(Scratch, sourceEditorDefinitions);
+		this.sourceEditors = registerBlockEditors(Scratch, Scratch.vm?.runtime, { sourceEditors: () => sourceEditorDefinitions });
 	}
 	dispose() {
 		this.fixedInputs.dispose();
-		this.unregisterSourceEditors();
+		this.sourceEditors?.dispose();
 	}
 	getInfo() {
 		this.fixedInputs.ensure(paletteDefinitions.flatMap((block) => "opcode" in block ? [`${extensionConfig.id}_${block.opcode}`] : []));
