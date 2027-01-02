@@ -8,6 +8,7 @@ interface ScratchTranslate {
 }
 
 interface ScratchApi {
+  readonly vm?: {readonly runtime?: unknown};
   extensions: {
     unsandboxed: boolean;
     register(extension: TurboWarpExtension): void;

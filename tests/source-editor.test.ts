@@ -1,8 +1,11 @@
+import type {SourceEditorOptions} from '@kubohiroya/turbowarp-extension-data-editor/schema';
 import {createBlockEditorService} from '@kubohiroya/turbowarp-extension-data-editor/rjsf';
 import type {BlockEditorHost, BlockSnapshot, JsonObject, LiteralArgumentChange} from '@kubohiroya/turbowarp-extension-data-editor';
 import {describe, expect, it, vi} from 'vitest';
 import {sourceEditorDefinitions} from '../src/editor-schema.js';
-import {registerSourceEditors} from '../src/source-editor.js';
+import {registerBlockEditors} from '@kubohiroya/turbowarp-extension-data-editor';
+const registerSourceEditors = (scratch: unknown, definitions: readonly SourceEditorOptions[]) =>
+  registerBlockEditors(scratch, (scratch as {vm?: {runtime?: unknown}}).vm?.runtime, {sourceEditors: () => definitions})?.dispose ?? (() => {});
 const context = {consumerId: 'regression', nowMs: 1, settings: null};
 describe('source form contracts', () => {
  it('matches existing owner acceptance without replacing raw values', () => {

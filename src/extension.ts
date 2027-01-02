@@ -1,6 +1,6 @@
 import {fixedInputRegistration} from './fixed-input-editors.js';
 import {sourceEditorDefinitions} from './editor-schema.js';
-import {registerSourceEditors} from './source-editor.js';
+import {registerBlockEditors, type BlockEditorRegistration} from '@kubohiroya/turbowarp-extension-data-editor';
 import {extensionConfig} from './config';
 import definitions from './block-definitions.json';
 import {generateCloudflareWorkerFiles} from './generator.js';
@@ -40,9 +40,9 @@ const authBlockIconUri =
 export class CloudflareExtension implements TurboWarpExtension {
   private readonly fixedInputs = fixedInputRegistration(typeof Scratch === 'undefined' ? undefined : Scratch);
 
-  private readonly unregisterSourceEditors: () => void;
-  public constructor() {this.unregisterSourceEditors = registerSourceEditors(Scratch, sourceEditorDefinitions);}
-  public dispose(): void {this.fixedInputs.dispose(); this.unregisterSourceEditors();}
+  private readonly sourceEditors: BlockEditorRegistration | undefined;
+  public constructor() {this.sourceEditors = registerBlockEditors(Scratch, Scratch.vm?.runtime, {sourceEditors: () => sourceEditorDefinitions});}
+  public dispose(): void {this.fixedInputs.dispose(); this.sourceEditors?.dispose();}
 
   public getInfo(): Record<string, unknown> {
     this.fixedInputs.ensure(paletteDefinitions.flatMap(block => 'opcode' in block ? [`${extensionConfig.id}_${block.opcode}`] : []));
